@@ -1,18 +1,9 @@
 <?php
 
-require_once __DIR__ . '/messageLog.php';
 require_once __DIR__ . '/TelegramClient.php';
 
 function sendNewMessage(TelegramClient $tl, string $body, $recepient, $silent = false, $html = false)
 {
-    messageLogCallback([
-        'direction' => 'out',
-        'body' => $body,
-        'recipient' => $recepient,
-        'silent' => (bool) $silent,
-        'html' => (bool) $html,
-    ]);
-
     $tl->sendMessage($recepient, $body, (bool) $silent, (bool) $html)
         ->then(
             null,

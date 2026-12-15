@@ -36,6 +36,11 @@ if (strpos($argline, '-d ') !== false) {
     $data = $argline;
 }
 
+$prefix = (string) ($config['message_prefix'] ?? '');
+if ($prefix !== '') {
+    $data = $prefix . $data;
+}
+
 $loop = Loop::get();
 $connector = new Connector();
 

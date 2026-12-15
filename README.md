@@ -78,10 +78,23 @@ Below is the list of supported config parameters (and required ones) + instructi
   * To use arguments, you need to use pairs or '%'+number (like `%1`) in the command
   * Supported command types: `uri` (gets URL contents) and `shell` (executes a shell command)
   * URL should be relatively simple, otherwise telegram will reject your message (I use it for a coupmr of simple pages and to send status requests)
+* `message_prefix` - optional shared secret prepended to every socket payload (default `""` = disabled). Wrong/missing prefix is ignored (not sent to Telegram). `bin/alert.php` prepends it automatically from config.
+* `log_enabled` - if true, successful socket notifies are written to MySQL (default `false`)
+* `log_ignore_errors` - if true, DB connect/write failures are printed and skipped instead of killing the bot (default `true`)
+* `log_host` - MySQL connection for logging:
+  * `driver` - currently only `mysql`
+  * `host`, `port`, `user`, `password`, `database`
+  * `table` - message log table (created automatically if missing)
+  * `probe_table` - optional table for bad-prefix probes (`source_ip`, `req_count`, `last_probe_dttm`); omit or null to disable
 
-## Message log callback
+## Message log
 
-Inbound socket notifications and outbound Telegram sends go through `messageLogCallback()` in `src/messageLog.php`. It is a no-op placeholder for now; MySQL logging can be wired there later without touching the send path again.
+When `log_enabled` is true the bot opens PDO on startup, creates `log_host.table` (and `probe_table` if set) if needed, then:
+
+* logs each accepted inbound notify once with `recipients` as a JSON array of all chats that received it
+* on bad `message_prefix`, upserts the peer IP into `probe_table` (if configured)
+
+Implementation: `src/MessageLogger.php` + `src/messageLog.php`.
 
 ## Autoloading, PSR, tests and so on
 

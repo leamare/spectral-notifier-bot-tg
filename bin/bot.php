@@ -5,6 +5,7 @@ ini_set('display_errors', '1');
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/src/sendMessage.php';
+require_once dirname(__DIR__) . '/src/messageLog.php';
 
 use React\EventLoop\Loop;
 use React\Socket\ConnectionInterface;
@@ -13,6 +14,7 @@ use React\Socket\SocketServer;
 $config = json_decode(file_get_contents(dirname(__DIR__) . '/config.json'), true);
 
 $loop = Loop::get();
+initMessageLog($config);
 $tgLog = new TelegramClient($config['token']);
 
 $socket = new SocketServer($config['port'], [], $loop);
@@ -24,9 +26,18 @@ foreach ($config['users'] as $u => $st) {
 $socket->on('connection', function (ConnectionInterface $connection) use (&$tgLog, &$config) {
     $ip = trim(parse_url($connection->getRemoteAddress(), PHP_URL_HOST), '[]');
     $addr = $config['sourcealiases'][$ip] ?? $ip;
-    $addr = addcslashes($addr, "_*[]()~`>#+-=|{}.!\\");
+    $addrEscaped = addcslashes($addr, "_*[]()~`>#+-=|{}.!\\");
 
-    $connection->on('data', function ($chunk) use (&$tgLog, &$config, $addr) {
+    $connection->on('data', function ($chunk) use (&$tgLog, &$config, $ip, $addrEscaped) {
+        $prefix = (string) ($config['message_prefix'] ?? '');
+        if ($prefix !== '') {
+            if (!str_starts_with($chunk, $prefix)) {
+                messageLogProbe($ip);
+                return;
+            }
+            $chunk = ltrim(substr($chunk, strlen($prefix)), " \t");
+        }
+
         $silent = true;
         $groups = [];
 
@@ -43,17 +54,7 @@ $socket->on('connection', function (ConnectionInterface $connection) use (&$tgLo
         }
         $groups[] = '_all';
 
-        messageLogCallback([
-            'direction' => 'in',
-            'body' => $chunk,
-            'source' => $addr,
-            'groups' => $groups,
-            'silent' => $silent,
-        ]);
-
-        if ($config['sourcefooter']) {
-            $chunk .= "\n\> _from *" . $addr . '*_';
-        }
+        $recipients = [];
         foreach ($config['users'] as $u => $st) {
             $send = false;
             foreach ($st as $gr) {
@@ -63,8 +64,24 @@ $socket->on('connection', function (ConnectionInterface $connection) use (&$tgLo
                 }
             }
             if ($send) {
-                sendNewMessage($tgLog, $chunk, $u, $silent);
+                $recipients[] = $u;
             }
+        }
+
+        messageLogCallback([
+            'direction' => 'in',
+            'body' => $chunk,
+            'source' => $addrEscaped,
+            'groups' => $groups,
+            'silent' => $silent,
+            'recipients' => $recipients,
+        ]);
+
+        if ($config['sourcefooter']) {
+            $chunk .= "\n\> _from *" . $addrEscaped . '*_';
+        }
+        foreach ($recipients as $u) {
+            sendNewMessage($tgLog, $chunk, $u, $silent);
         }
     });
 

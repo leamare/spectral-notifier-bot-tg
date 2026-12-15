@@ -8,6 +8,19 @@
   "polling_limit": 10,
   "webhook_url": "https://the.best.web.server/bot/?token=%token%",
   "webhook_port": 17733,
+  "message_prefix": "",
+  "log_enabled": false,
+  "log_ignore_errors": true,
+  "log_host": {
+    "driver": "mysql",
+    "host": "127.0.0.1",
+    "port": 3306,
+    "user": "notifier",
+    "password": "secret",
+    "database": "notifier",
+    "table": "message_log",
+    "probe_table": "message_probes"
+  },
   "users": {
     "1234": [ "intruder", "errors", "dumpform", "_else" ],
     "-1234": [ "_all" ]
