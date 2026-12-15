@@ -111,7 +111,7 @@ class MessageLogger
             $stmt = $this->pdo->prepare($sql);
             $stmt->execute([
                 $entry['source'] ?? null,
-                (string) ($entry['body'] ?? ''),
+                trim((string) ($entry['body'] ?? '')),
                 json_encode(array_values($entry['recipients'] ?? []), JSON_UNESCAPED_UNICODE),
                 isset($entry['groups']) ? json_encode(array_values($entry['groups']), JSON_UNESCAPED_UNICODE) : null,
                 !empty($entry['silent']) ? 1 : 0,
