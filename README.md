@@ -6,14 +6,17 @@ It receives socket messages and sends it as a telegram message
 
 It supports sending notifications to groups and channels, as well as users (but currently only reads from users)
 
-It's built using unreal4u/telegram-api lib
+It's built on modern ReactPHP (`Loop`, `SocketServer`, `HttpServer` / `Browser`) with a tiny in-repo Telegram Bot API client (`src/TelegramClient.php`) covering `sendMessage`, `getUpdates`, `setWebhook`, and `deleteWebhook`.
 
 ## Usage
 
 Usage:
 1. Put config data to config.json (based on config.example.json). You need to generate bot token (from botfather) and get your account ID
 2. run `composer install`
-3. run `php bin/bot.php` - Or you can do it my way: `nohup php bin/bot.php NOTIFIER >/dev/null 2>errlog.out & disown`
+3. run the bot:
+  * one-shot: `php bin/bot.php`
+  * systemd (preferred): `sudo ./install_service.sh` — removes with `sudo ./uninstall_service.sh`
+  * legacy: `nohup php bin/bot.php NOTIFIER >/dev/null 2>errlog.out & disown`
 4. run `php bin/alert.php` and pass a message you want to send as cli args
   * You can use curl-like parameters, as well as special parameters "body" and "title"
   * Or you can just write everything as a single line
@@ -75,6 +78,10 @@ Below is the list of supported config parameters (and required ones) + instructi
   * To use arguments, you need to use pairs or '%'+number (like `%1`) in the command
   * Supported command types: `uri` (gets URL contents) and `shell` (executes a shell command)
   * URL should be relatively simple, otherwise telegram will reject your message (I use it for a coupmr of simple pages and to send status requests)
+
+## Message log callback
+
+Inbound socket notifications and outbound Telegram sends go through `messageLogCallback()` in `src/messageLog.php`. It is a no-op placeholder for now; MySQL logging can be wired there later without touching the send path again.
 
 ## Autoloading, PSR, tests and so on
 

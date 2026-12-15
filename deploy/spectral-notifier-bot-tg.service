@@ -1,0 +1,35 @@
+# Example systemd unit for spectral-notifier-bot-tg.
+# Prefer installing via ./install_service.sh — it fills in paths/user/php
+# for this checkout and enables the service.
+#
+#   sudo ./install_service.sh
+#   sudo ./uninstall_service.sh
+#
+# Manual install (edit paths first):
+#   sudo cp deploy/spectral-notifier-bot-tg.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now spectral-notifier-bot-tg
+
+[Unit]
+Description=Spectral Notifier Bot for Telegram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=REPLACE_USER
+WorkingDirectory=REPLACE_WORKDIR
+ExecStart=REPLACE_PHP bin/bot.php
+StandardInput=null
+
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=spectral-notifier-bot-tg
+
+[Install]
+WantedBy=multi-user.target

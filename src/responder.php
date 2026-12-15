@@ -1,78 +1,83 @@
-<?php 
-
-use \unreal4u\TelegramAPI\HttpClientRequestHandler;
-use \unreal4u\TelegramAPI\TgLog;
-use \unreal4u\TelegramAPI\Telegram\Types\Message;
-use \unreal4u\TelegramAPI\Telegram\Types\Update;
-use \unreal4u\TelegramAPI\Telegram\Types\Custom\UpdatesArray;
-use \unreal4u\TelegramAPI\Telegram\Methods\SendMessage;
-use \unreal4u\TelegramAPI\Telegram\Methods\SetWebhook;
-use \unreal4u\TelegramAPI\Telegram\Methods\GetUpdates;
-use \unreal4u\TelegramAPI\Telegram\Methods\DeleteWebhook;
+<?php
 
 use Psr\Http\Message\ServerRequestInterface;
-use React\Http\Response;
-use React\Http\Request;
-use React\Http\Server;
+use React\Http\HttpServer;
+use React\Http\Message\Response;
+use React\Socket\SocketServer;
 
 include_once __DIR__ . '/parseUpdate.php';
 
 if (!empty($config['commands'])) {
-  $tgLog->performApiRequest(new DeleteWebhook());
+    $tgLog->deleteWebhook()->then(
+        null,
+        function (\Throwable $exception) {
+            echo 'Exception ' . get_class($exception) . ' caught, message: ' . $exception->getMessage() . "\n";
+        }
+    );
 
-  if ($config['polling']) {
-    $firstRun = true;
-    $lastPoll = 0;
+    if (!empty($config['polling'])) {
+        $firstRun = true;
+        $lastPoll = 0;
 
-    $timer = $loop->addPeriodicTimer($config['polling_timer'] ?? 5, function () use (&$tgLog, &$config, &$firstRun, &$lastPoll) {
-      $updates = new GetUpdates();
-      $updates->allowed_updates[] = 'message';
-      $updates->limit = $config['polling_limit'] ?? 100;
-      $updates->offset = -$updates->limit;
-      $tgLog->performApiRequest($updates)
-        ->then(
-          function (UpdatesArray $upd) use ($tgLog, &$config, &$firstRun, &$lastPoll) {
-            foreach ($upd->data as $u) {
-              if ($firstRun) {
-                $lastPoll = $u->update_id;
-                continue;
-              } else {
-                if ($lastPoll >= $u->update_id)
-                  continue;
-              }
+        $loop->addPeriodicTimer($config['polling_timer'] ?? 5, function () use (&$tgLog, &$config, &$firstRun, &$lastPoll) {
+            $limit = $config['polling_limit'] ?? 100;
+            $tgLog->getUpdates([
+                'allowed_updates' => ['message'],
+                'limit' => $limit,
+                'offset' => -$limit,
+            ])->then(
+                function ($upd) use ($tgLog, &$config, &$firstRun, &$lastPoll) {
+                    if (!is_array($upd)) {
+                        return;
+                    }
+                    foreach ($upd as $u) {
+                        if (!is_array($u) || !isset($u['update_id'])) {
+                            continue;
+                        }
+                        if ($firstRun) {
+                            $lastPoll = $u['update_id'];
+                            continue;
+                        }
+                        if ($lastPoll >= $u['update_id']) {
+                            continue;
+                        }
 
-              parseUpdate($u, $tgLog, $config);
-              $lastPoll = $u->update_id;
+                        parseUpdate($u, $tgLog, $config);
+                        $lastPoll = $u['update_id'];
+                    }
+                    if ($firstRun) {
+                        $firstRun = false;
+                    }
+                },
+                function (\Throwable $exception) {
+                    echo 'Exception ' . get_class($exception) . ' caught, message: ' . $exception->getMessage() . "\n";
+                }
+            );
+        });
+    } else {
+        $http = new HttpServer(function (ServerRequestInterface $request) use (&$tgLog, &$config) {
+            $queryParams = $request->getQueryParams();
+            if (($queryParams['token'] ?? null) != $config['token']) {
+                return new Response(403, ['Content-Type' => 'application/json'], json_encode(['message' => 'bruh']));
             }
-            if ($firstRun) {
-              $firstRun = false;
+
+            $data = (string) $request->getBody();
+            $updateData = json_decode($data, true);
+            if (is_array($updateData)) {
+                parseUpdate($updateData, $tgLog, $config);
             }
-          }, 
-          function (\Exception $exception) {
-            echo 'Exception ' . get_class($exception) . ' caught, message: ' . $exception->getMessage()."\n";
-          }
+
+            return new Response(200, ['Content-Type' => 'application/json'], json_encode(['message' => 'ok']));
+        });
+        $webhookSocket = new SocketServer($config['webhook_port'], [], $loop);
+        $http->listen($webhookSocket);
+
+        $url = str_replace('%token%', $config['token'], $config['webhook_url']);
+        $tgLog->setWebhook($url)->then(
+            null,
+            function (\Throwable $exception) {
+                echo 'Exception ' . get_class($exception) . ' caught, message: ' . $exception->getMessage() . "\n";
+            }
         );
-    });
-  } else {
-    $server = new React\Http\Server(function (ServerRequestInterface $request) use (&$tgLog, &$config) {
-      $queryParams = $request->getQueryParams();
-      if ($queryParams['token'] != $config['token']) 
-        return new Response( 403, [ 'Content-Type' => 'application/json' ], json_encode([ 'message' => 'bruh' ]) );
-
-      $data = (string)$request->getBody();
-      $updateData = json_decode($data, true);
-
-      $update = new Update($updateData);
-      parseUpdate($update, $tgLog, $config);
-      
-      return new Response( 200, [ 'Content-Type' => 'application/json' ], json_encode([ 'message' => 'ok' ]) );
-    });
-    $socket = new React\Socket\Server($config['webhook_port'], $loop);
-    $server->listen($socket);
-
-    $setWebhook = new SetWebhook();
-    $setWebhook->url = str_replace('%token%', $config['token'], $config['webhook_url']);
-
-    $tgLog->performApiRequest($setWebhook);
-  }
+    }
 }
