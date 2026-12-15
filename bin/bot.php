@@ -6,6 +6,7 @@ ini_set('display_errors', '1');
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/src/sendMessage.php';
 require_once dirname(__DIR__) . '/src/messageLog.php';
+require_once dirname(__DIR__) . '/src/socketUri.php';
 
 use React\EventLoop\Loop;
 use React\Socket\ConnectionInterface;
@@ -17,7 +18,7 @@ $loop = Loop::get();
 initMessageLog($config);
 $tgLog = new TelegramClient($config['token']);
 
-$socket = new SocketServer($config['port'], [], $loop);
+$socket = new SocketServer(socketListenUri($config['port']), [], $loop);
 
 foreach ($config['users'] as $u => $st) {
     sendNewMessage($tgLog, 'Up and running', $u, true);

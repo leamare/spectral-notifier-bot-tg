@@ -6,6 +6,7 @@ use React\Http\Message\Response;
 use React\Socket\SocketServer;
 
 include_once __DIR__ . '/parseUpdate.php';
+require_once __DIR__ . '/socketUri.php';
 
 if (!empty($config['commands'])) {
     $tgLog->deleteWebhook()->then(
@@ -54,7 +55,7 @@ if (!empty($config['commands'])) {
                 }
             );
         });
-    } else {
+    } elseif (!empty($config['webhook_port']) && !empty($config['webhook_url'])) {
         $http = new HttpServer(function (ServerRequestInterface $request) use (&$tgLog, &$config) {
             $queryParams = $request->getQueryParams();
             if (($queryParams['token'] ?? null) != $config['token']) {
@@ -69,7 +70,7 @@ if (!empty($config['commands'])) {
 
             return new Response(200, ['Content-Type' => 'application/json'], json_encode(['message' => 'ok']));
         });
-        $webhookSocket = new SocketServer($config['webhook_port'], [], $loop);
+        $webhookSocket = new SocketServer(socketListenUri($config['webhook_port']), [], $loop);
         $http->listen($webhookSocket);
 
         $url = str_replace('%token%', $config['token'], $config['webhook_url']);
@@ -79,5 +80,7 @@ if (!empty($config['commands'])) {
                 echo 'Exception ' . get_class($exception) . ' caught, message: ' . $exception->getMessage() . "\n";
             }
         );
+    } else {
+        echo "Commands configured but neither polling nor webhook_port/webhook_url — skipping Telegram update listener\n";
     }
 }
